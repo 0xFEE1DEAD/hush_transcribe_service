@@ -1,4 +1,5 @@
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F, Router
@@ -8,12 +9,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import FSInputFile, KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
-from speech_recognition.diarization.interfaces import DiarizationService
-from speech_recognition.interval_storage.intervaltree_storage_service import IntervalTreeStorageService
-from speech_recognition.media.interfaces import MediaPreparationService
+from shared.logging.interfaces import Logger
+from shared.progress.reporter import HierarchicalProgressReporter
 from speech_recognition.output.full_output_pipeline import FullOutputPipeline
+from speech_recognition.output.interfaces import OutputService
 from speech_recognition.pipeline.pipeline import TranscriptionPipeline
-from speech_recognition.transcription.interfaces import TranscriptionService
+from speech_recognition.pipeline.stages import DEFAULT_PIPELINE_STAGES
 
 from .progress_observer import TelegramProgressObserver
 
@@ -23,14 +24,12 @@ class TelegramBotApp:
     def __init__(
         self,
         token: str,
-        preparation: MediaPreparationService,
-        diarization: DiarizationService,
-        transcription: TranscriptionService,
+        pipeline_factory: Callable[[OutputService, HierarchicalProgressReporter], TranscriptionPipeline],
+        logger: Logger,
     ) -> None:
         """Init telegram bot."""
-        self._preparation = preparation
-        self._diarization = diarization
-        self._transcription = transcription
+        self._pipeline_factory = pipeline_factory
+        self._logger = logger
         self.bot = Bot(token)
         self.dp = Dispatcher()
         self.router = Router()
@@ -101,28 +100,21 @@ class TelegramBotApp:
             with tempfile.TemporaryDirectory() as tmpdir:
                 progress_message = await message.answer("Получаю файл, пожалуйста подожди.")
                 local_path = Path(tmpdir) / Path(file_id)
-                await self.bot.download_file(tg_file.file_path, local_path)
+                await self.bot.download_file(tg_file.file_path, local_path, timeout=600)
 
-                observer = TelegramProgressObserver(progress_message)
                 csv_path = tmpdir / Path("transcribed.csv")
                 txt_path = tmpdir / Path("transcribed.txt")
                 simple_txt_path = tmpdir / Path("transcribed-simple.txt")
 
-                async with FullOutputPipeline(csv_path, txt_path, simple_txt_path) as output:
-                    pipeline = TranscriptionPipeline(
-                        self._preparation,
-                        self._diarization,
-                        self._transcription,
-                        IntervalTreeStorageService(),
-                        output,
-                        observer,
-                    )
+                reporter = HierarchicalProgressReporter(DEFAULT_PIPELINE_STAGES, self._logger)
+                async with TelegramProgressObserver(progress_message, self._logger).observe(reporter):
+                    async with FullOutputPipeline(csv_path, txt_path, simple_txt_path) as output:
+                        pipeline = self._pipeline_factory(output, reporter)
+                        await pipeline.run_pipeline(Path(local_path), speakers)
 
-                    await pipeline.run_pipeline(Path(local_path), speakers)
-
-                await message.answer_document(FSInputFile(csv_path))
-                await message.answer_document(FSInputFile(txt_path))
-                await message.answer_document(FSInputFile(simple_txt_path))
+                    await message.answer_document(FSInputFile(csv_path))
+                    await message.answer_document(FSInputFile(txt_path))
+                    await message.answer_document(FSInputFile(simple_txt_path))
 
             await state.clear()
 

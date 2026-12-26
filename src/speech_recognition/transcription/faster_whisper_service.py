@@ -8,32 +8,51 @@ from aiofiles.threadpool.binary import AsyncBufferedReader
 from faster_whisper import WhisperModel  # type: ignore  # noqa: PGH003
 
 from infrastructure.execution.interfaces import TaskExecutor
+from shared.progress.interfaces import ProgressReporter
 
 from .interfaces import SpeechWord, TranscriptionService
 
 
-class FasterWhisperTranscriptionService(TranscriptionService):
-    def __init__(self, executor: TaskExecutor, device: str = "auto") -> None:
-        """Configure transcription without loading the model."""
-        self._executor = executor
+class WhisperModelProvider:
+    def __init__(self, device: str = "auto") -> None:
+        """Share one lazy model across requests on the serial executor."""
         self._device = device
 
+    def preload(self) -> None:
+        """Populate the model cache before accepting requests."""
+        _ = self.model
+
     @cached_property
-    def _model(self) -> WhisperModel:
+    def model(self) -> WhisperModel:
+        """Load Whisper on first access."""
         return WhisperModel("models/medium", device=self._device)
 
+
+class FasterWhisperTranscriptionService(TranscriptionService):
+    def __init__(self, executor: TaskExecutor, provider: WhisperModelProvider, reporter: ProgressReporter) -> None:
+        """Bind this request to a shared inference worker and model."""
+        self._executor = executor
+        self._provider = provider
+        self._reporter = reporter
+
     def _transcribe(self, data: bytes) -> list[SpeechWord]:
-        segments, _ = self._model.transcribe(  # pyright: ignore[reportUnknownMemberType]
+        self._reporter.report(0.0)
+        segments, info = self._provider.model.transcribe(  # pyright: ignore[reportUnknownMemberType]
             io.BytesIO(data),
             word_timestamps=True,
             vad_filter=True,
         )
-        return [
-            SpeechWord((word.start, word.end), word.word)
-            for segment in segments
-            if segment.words
-            for word in segment.words
-        ]
+        result: list[SpeechWord] = []
+        fraction = 0.0
+        for segment in segments:
+            if segment.words:
+                result.extend(SpeechWord((word.start, word.end), word.word) for word in segment.words)
+            if info.duration > 0:
+                fraction = max(fraction, min(segment.end / info.duration, 1.0))
+                self._reporter.report(fraction)
+        if fraction < 1:
+            self._reporter.report(1.0)
+        return result
 
     async def transcribe(self, file: AsyncBufferedReader) -> AsyncIterator[SpeechWord]:
         """Recognize speech and yield timestamped words."""

@@ -1,7 +1,7 @@
 """Diarization tests with deterministic timestamps and embeddings."""
 
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import numpy as np
 import pytest
@@ -9,6 +9,7 @@ import pytest
 from infrastructure.execution.thread_task_executor import ThreadTaskExecutor
 from speech_recognition.diarization import resemblyzer_with_silero_vad_diarization_service as diarization
 from speech_recognition.diarization.interfaces import SpeakerSegment
+from speech_recognition.diarization.stages import DiarizationStage
 
 
 class TestResemblyzerWithSileroVADDiarizationService(IsolatedAsyncioTestCase):
@@ -21,7 +22,10 @@ class TestResemblyzerWithSileroVADDiarizationService(IsolatedAsyncioTestCase):
         self.timestamps = self.enterContext(patch.object(diarization, "get_speech_timestamps"))
         self.cluster = self.enterContext(patch.object(diarization, "AgglomerativeClustering"))
         executor = await self.enterAsyncContext(ThreadTaskExecutor())
-        self.service = diarization.ResemblyzerWithSileroVADDiarizationService(executor)
+        self.reporter = Mock()
+        self.service = diarization.ResemblyzerWithSileroVADDiarizationService(
+            executor, diarization.DiarizationModelProvider(), self.reporter,
+        )
 
     async def _segments(self, speakers: int | None = None) -> list[SpeakerSegment]:
         audio = AsyncMock()
@@ -56,6 +60,25 @@ class TestResemblyzerWithSileroVADDiarizationService(IsolatedAsyncioTestCase):
         self.cluster.assert_called_with(n_clusters=None, distance_threshold=0.90)
         self.encoder.assert_called_once_with("cpu")
         self.vad.assert_called_once_with(onnx=True)
+
+    async def test_reports_embedding_progress_within_diarization(self) -> None:
+        self.timestamps.return_value = [{"start": 0, "end": 1}, {"start": 1, "end": 2}]
+        self.cluster.return_value.fit_predict.return_value = [0, 1]
+        audio = AsyncMock()
+        audio.read.return_value = b"audio"
+        async for _ in self.service.get_segments_from_file(audio):
+            pass
+        assert [item.args for item in self.reporter.report.call_args_list] == [
+            (0, DiarizationStage.AUDIO_LOADING),
+            (1, DiarizationStage.AUDIO_LOADING),
+            (0, DiarizationStage.VOICE_ACTIVITY_DETECTION),
+            (1, DiarizationStage.VOICE_ACTIVITY_DETECTION),
+            (0, DiarizationStage.EMBEDDING_EXTRACTION),
+            (0.5, DiarizationStage.EMBEDDING_EXTRACTION),
+            (1, DiarizationStage.EMBEDDING_EXTRACTION),
+            (0, DiarizationStage.CLUSTERING),
+            (1, DiarizationStage.CLUSTERING),
+        ]
 
     async def test_propagates_audio_decoding_error(self) -> None:
         self.timestamps.side_effect = ValueError("invalid waveform")

@@ -17,34 +17,51 @@ from silero_vad import (  # pyright: ignore[reportMissingTypeStubs]
 from sklearn.cluster import AgglomerativeClustering  # pyright: ignore[reportMissingTypeStubs]
 
 from infrastructure.execution.interfaces import TaskExecutor
+from shared.progress.interfaces import ProgressReporter
 
 from .interfaces import DiarizationService, SpeakerSegment
+from .stages import DiarizationStage
+
+
+class DiarizationModelProvider:
+    """Share lazy models across requests on the serial diarization executor."""
+
+    @cached_property
+    def encoder(self) -> VoiceEncoder:
+        """Load the encoder only for audio containing speech."""
+        return VoiceEncoder("cpu")
+
+    @cached_property
+    def vad(self) -> object:
+        """Load the voice activity detector on first use."""
+        return load_silero_vad(onnx=True)  # pyright: ignore[reportUnknownVariableType]
 
 
 class ResemblyzerWithSileroVADDiarizationService(DiarizationService):
     __MIN_SEGMENT_LENGTH = 0.3
     __SAMPLE_RATE = 16000
 
-    def __init__(self, executor: TaskExecutor) -> None:
-        """Configure diarization without loading the models."""
+    def __init__(self, executor: TaskExecutor, provider: DiarizationModelProvider, reporter: ProgressReporter) -> None:
+        """Bind this request to shared models and a stage-specific reporter."""
         self._executor = executor
-
-    @cached_property
-    def _encoder(self) -> VoiceEncoder:
-        return VoiceEncoder("cpu")
-
-    @cached_property
-    def _vad(self) -> object:
-        return load_silero_vad(onnx=True)  # pyright: ignore[reportUnknownVariableType]
+        self._provider = provider
+        self._reporter = reporter
 
     def _diarize(self, audio_bytes: bytes, n_speakers: int | None) -> list[SpeakerSegment]:
+        reporter = self._reporter
+        reporter.report(0.0, DiarizationStage.AUDIO_LOADING)
         wav, _ = librosa.load(io.BytesIO(audio_bytes), sr=self.__SAMPLE_RATE, mono=True)
+        reporter.report(1.0, DiarizationStage.AUDIO_LOADING)
+        reporter.report(0.0, DiarizationStage.VOICE_ACTIVITY_DETECTION)
         speech_timestamps = get_speech_timestamps(  # pyright: ignore[reportUnknownVariableType]
             torch.from_numpy(wav).float(),  # pyright: ignore[reportUnknownMemberType]
-            self._vad,
+            self._provider.vad,
             return_seconds=True,
         )
 
+        reporter.report(1.0, DiarizationStage.VOICE_ACTIVITY_DETECTION)
+        reporter.report(0.0, DiarizationStage.EMBEDDING_EXTRACTION)
+        count = len(speech_timestamps)  # pyright: ignore[reportUnknownArgumentType]
         embeddings = []
         intervals: list[tuple[float, float]] = []
         need_samples_count = int(self.__SAMPLE_RATE * 0.4)
@@ -53,9 +70,13 @@ class ResemblyzerWithSileroVADDiarizationService(DiarizationService):
             if len(segment) < need_samples_count:
                 segment = np.pad(segment, (0, need_samples_count - len(segment)))
 
-            embeddings.append(self._encoder.embed_utterance(segment))  # pyright: ignore[reportUnknownMemberType]
+            embeddings.append(self._provider.encoder.embed_utterance(segment))  # pyright: ignore[reportUnknownMemberType]
             intervals.append((start, end))
+            reporter.report(len(intervals) / count, DiarizationStage.EMBEDDING_EXTRACTION)
 
+        if not count:
+            reporter.report(1.0, DiarizationStage.EMBEDDING_EXTRACTION)
+        reporter.report(0.0, DiarizationStage.CLUSTERING)
         labels = []
         if len(intervals) > 1:
             clustering = AgglomerativeClustering(
@@ -64,6 +85,7 @@ class ResemblyzerWithSileroVADDiarizationService(DiarizationService):
             )
             labels = clustering.fit_predict(np.array(embeddings))  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType, reportUnknownArgumentType]
 
+        reporter.report(1.0, DiarizationStage.CLUSTERING)
         return [
             SpeakerSegment(
                 time=(start, end),

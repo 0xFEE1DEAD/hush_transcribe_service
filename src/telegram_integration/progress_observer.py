@@ -1,19 +1,92 @@
+"""Coalesce worker updates and edit one Telegram message per request."""
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from functools import partial
+from threading import Lock
+
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Message
 
-from speech_recognition.pipeline.interfaces import ProgressObserver
+from shared.logging.interfaces import Logger
+from shared.progress.reporter import HierarchicalProgressReporter
+from speech_recognition.pipeline.stages import DEFAULT_PIPELINE_STAGES
+
+from .progress_formatter import Outcome, TelegramProgressFormatter
 
 
-class TelegramProgressObserver(ProgressObserver):
-    def __init__(self, message: Message) -> None:
-        """Update progress in message."""
-        self.message = message
+class TelegramProgressObserver:
+    def __init__(self, message: Message, logger: Logger, interval_seconds: float = 2.0) -> None:
+        """Bind a single request's status message."""
+        self._message = message
+        self._logger = logger
+        self._interval = interval_seconds
+        self._formatter = TelegramProgressFormatter()
+        self._last_text: str | None = None
+        self._ready = asyncio.Event()
+        self._closed = asyncio.Event()
+        self._lock = Lock()
+        self._pending = False
+        self._values: dict[str, float] = {}
+        self._total = 0.0
 
-    async def update(self, percent: int) -> None:
-        await self.message.edit_text(self.__progress_bar(percent))
+    async def _edit(self, text: str) -> None:
+        if text == self._last_text:
+            return
+        try:
+            await self._message.edit_text(text)
+        except TelegramAPIError as exc:
+            self._logger.warning("Could not edit progress message", exc_info=exc)
+        else:
+            self._last_text = text
 
-    def __progress_bar(self, percent: int, size: int = 10) -> str:
-        filled = int(size * percent / 100)
-        empty = size - filled
+    async def _deliver(self) -> None:
+        while not self._closed.is_set():
+            await self._ready.wait()
+            self._ready.clear()
+            with self._lock:
+                self._pending = False
+                values, total = self._values, self._total
+            if self._closed.is_set():
+                return
+            await self._edit(self._formatter.format(values, total))
+            try:
+                async with asyncio.timeout(self._interval):
+                    await self._closed.wait()
+            except TimeoutError:
+                pass
 
-        bar = "█" * filled + "░" * empty
-        return f"[{bar}] {percent}%"
+    @asynccontextmanager
+    async def observe(self, reporter: HierarchicalProgressReporter) -> AsyncIterator[None]:
+        """Collect local fractions before each root callback and flush on exit."""
+        loop = asyncio.get_running_loop()
+        values: dict[str, float] = {}
+        for stage in DEFAULT_PIPELINE_STAGES:
+            for node in (stage, *stage.stages):
+                reporter.subscribe(partial(values.__setitem__, node.key), node.key)
+
+        def publish(total: float) -> None:
+            with self._lock:
+                if self._closed.is_set():
+                    return
+                self._values, self._total = values.copy(), total
+                if not self._pending:
+                    self._pending = True
+                    loop.call_soon_threadsafe(self._ready.set)
+
+        reporter.subscribe(publish)
+        task = asyncio.create_task(self._deliver())
+        outcome = Outcome.FAILED
+        try:
+            yield
+            outcome = Outcome.COMPLETED
+        except asyncio.CancelledError:
+            outcome = Outcome.CANCELLED
+            raise
+        finally:
+            with self._lock:
+                self._closed.set()
+            self._ready.set()
+            await task
+            await self._edit(self._formatter.format(self._values, self._total, outcome))
