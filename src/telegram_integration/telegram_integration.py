@@ -8,40 +8,29 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import FSInputFile, KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
-from speech_recognition.diarization.resemblyzer_with_silero_vad_diarization_service import (
-    ResemblyzerWithSileroVADDiarizationService,
-)
+from speech_recognition.diarization.interfaces import DiarizationService
 from speech_recognition.interval_storage.intervaltree_storage_service import IntervalTreeStorageService
-from speech_recognition.media.ffmpeg.ffmpeg_preparation_service import FfmpegPreparationService
+from speech_recognition.media.interfaces import MediaPreparationService
 from speech_recognition.output.full_output_pipeline import FullOutputPipeline
 from speech_recognition.pipeline.pipeline import TranscriptionPipeline
-from speech_recognition.transcription.faster_whisper_service import FasterWhisperTranscriptionService
+from speech_recognition.transcription.interfaces import TranscriptionService
 
 from .progress_observer import TelegramProgressObserver
-
-preparation_service = FfmpegPreparationService()
-diarization_service = ResemblyzerWithSileroVADDiarizationService()
-transcription_service = FasterWhisperTranscriptionService()
-
-
-def get_pipeline(  # noqa: D103
-    output: FullOutputPipeline,
-    observer: TelegramProgressObserver,
-) -> TranscriptionPipeline:
-    return TranscriptionPipeline(
-        preparation_service,
-        diarization_service,
-        transcription_service,
-        IntervalTreeStorageService(),
-        output,
-        observer,
-    )
 
 
 # TODO(0xfee1dead): refactoring https://github.com/0xFEE1DEAD/hush_transcribe_service/issues/1  # noqa: FIX002
 class TelegramBotApp:
-    def __init__(self, token: str) -> None:
+    def __init__(
+        self,
+        token: str,
+        preparation: MediaPreparationService,
+        diarization: DiarizationService,
+        transcription: TranscriptionService,
+    ) -> None:
         """Init telegram bot."""
+        self._preparation = preparation
+        self._diarization = diarization
+        self._transcription = transcription
         self.bot = Bot(token)
         self.dp = Dispatcher()
         self.router = Router()
@@ -120,7 +109,11 @@ class TelegramBotApp:
                 simple_txt_path = tmpdir / Path("transcribed-simple.txt")
 
                 async with FullOutputPipeline(csv_path, txt_path, simple_txt_path) as output:
-                    pipeline = get_pipeline(
+                    pipeline = TranscriptionPipeline(
+                        self._preparation,
+                        self._diarization,
+                        self._transcription,
+                        IntervalTreeStorageService(),
                         output,
                         observer,
                     )

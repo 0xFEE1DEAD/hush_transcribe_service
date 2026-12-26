@@ -1,73 +1,42 @@
 """Faster whisper implementation for transcription service."""
 
-import asyncio
 import io
-import queue
-import threading
 from collections.abc import AsyncIterator
-from pathlib import Path
+from functools import cached_property
 
 from aiofiles.threadpool.binary import AsyncBufferedReader
 from faster_whisper import WhisperModel  # type: ignore  # noqa: PGH003
+
+from infrastructure.execution.interfaces import TaskExecutor
 
 from .interfaces import SpeechWord, TranscriptionService
 
 
 class FasterWhisperTranscriptionService(TranscriptionService):
-    def __init__(self, device: str = "auto") -> None:
-        """Init transcribe service."""
+    def __init__(self, executor: TaskExecutor, device: str = "auto") -> None:
+        """Configure transcription without loading the model."""
+        self._executor = executor
         self._device = device
-        self._task_queue: queue.Queue[tuple[asyncio.Future[list[SpeechWord]], bytes] | None] = queue.Queue()
-        self._stop_event = threading.Event()
 
-        self._inference_thread = threading.Thread(target=self._inference_worker, daemon=True)
-        self._inference_thread.start()
+    @cached_property
+    def _model(self) -> WhisperModel:
+        return WhisperModel("models/medium", device=self._device)
 
-    def _inference_worker(self) -> None:
-        """Рабочий поток: загружает модель и обрабатывает задачи."""
-        model = WhisperModel(str(Path("./models/medium")), device=self._device)
-
-        while not self._stop_event.is_set():
-            try:
-                task = self._task_queue.get(timeout=1.0)
-
-                if task is None:
-                    break
-
-                future, data = task
-                try:
-                    segments, _ = model.transcribe(  # pyright: ignore[reportUnknownMemberType]
-                        io.BytesIO(data),
-                        word_timestamps=True,
-                        vad_filter=True,
-                    )
-                    result = [
-                        SpeechWord((word.start, word.end), word.word)
-                        for segment in segments
-                        if segment.words
-                        for word in segment.words
-                    ]
-                    future.set_result(result)
-                except Exception as exc:  # noqa: BLE001
-                    future.set_exception(exc)
-                finally:
-                    self._task_queue.task_done()
-            except queue.Empty:
-                continue
+    def _transcribe(self, data: bytes) -> list[SpeechWord]:
+        segments, _ = self._model.transcribe(  # pyright: ignore[reportUnknownMemberType]
+            io.BytesIO(data),
+            word_timestamps=True,
+            vad_filter=True,
+        )
+        return [
+            SpeechWord((word.start, word.end), word.word)
+            for segment in segments
+            if segment.words
+            for word in segment.words
+        ]
 
     async def transcribe(self, file: AsyncBufferedReader) -> AsyncIterator[SpeechWord]:
-        """Отправляет задачу в выделенный поток и ждёт результата."""
-        loop = asyncio.get_event_loop()
-        future: asyncio.Future[list[SpeechWord]] = loop.create_future()
-
-        self._task_queue.put((future, await file.read()))
-        result = await future
-
-        for word in result:
+        """Recognize speech and yield timestamped words."""
+        words = await self._executor.execute(self._transcribe, await file.read())
+        for word in words:
             yield word
-
-    def __del__(self) -> None:
-        """Gracefully shut down the diarization thread."""
-        self._stop_event.set()
-        self._task_queue.put(None)
-        self._inference_thread.join(timeout=5.0)
