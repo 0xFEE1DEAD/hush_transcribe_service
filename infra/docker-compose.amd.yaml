@@ -1,0 +1,23 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.amd_rocm
+      args:
+        AMDGPU_TARGET: "${AMDGPU_TARGET:-}"
+        CMAKE_BUILD_PARALLEL_LEVEL: ${CMAKE_BUILD_PARALLEL_LEVEL:-4}
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    volumes:
+      - type: bind
+        source: ../models/medium
+        target: /app/models/medium
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      - GRADIO_SERVER_NAME=0.0.0.0
+      - HSA_OVERRIDE_GFX_VERSION
+    ports:
+      - "127.0.0.1:7860:7860"

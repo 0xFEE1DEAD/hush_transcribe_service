@@ -1,0 +1,55 @@
+FROM rocm/dev-ubuntu-24.04:7.2.4-complete AS base
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+ENV ROCM_PATH=/opt/rocm \
+    LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib/llvm/lib:/usr/local/lib \
+    UV_NO_CACHE=1
+WORKDIR /app
+COPY .python-version ./
+RUN uv python install "$(head -n 1 .python-version)"
+
+FROM base AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake git libopenblas-dev ninja-build
+
+# Match uv.lock, but compile HIP kernels instead of using PyPI's CUDA wheel.
+ARG CT2_VERSION=4.9.5
+RUN git clone --depth 1 --branch v${CT2_VERSION} --recurse-submodules --shallow-submodules \
+    https://github.com/OpenNMT/CTranslate2.git /src/ctranslate2
+ARG AMDGPU_TARGET
+ARG CMAKE_BUILD_PARALLEL_LEVEL=4
+ENV HIP_PLATFORM=amd HIP_PATH=/opt/rocm CTRANSLATE2_ROOT=/usr/local
+# Docker builds need no GPU: use the architectures shipped by this ROCm image.
+RUN if [ -z "$AMDGPU_TARGET" ]; then \
+        AMDGPU_TARGET=$(find "$ROCM_PATH/lib/rocblas/library" -name 'TensileLibrary_lazy_gfx*.dat' \
+            -printf '%f\n' | sed -n 's/^TensileLibrary_lazy_\(gfx[0-9a-f]*\)\.dat$/\1/p' | sort -u | paste -sd ';'); \
+    fi && \
+    { test -n "$AMDGPU_TARGET" || { echo 'No rocBLAS targets found. Set AMDGPU_TARGET.' >&2; exit 1; }; } && \
+    cmake -S /src/ctranslate2 -B /build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_CLI=OFF \
+        -DCMAKE_C_COMPILER=/opt/rocm/bin/amdclang \
+        -DCMAKE_CXX_COMPILER=/opt/rocm/bin/amdclang++ \
+        -DCMAKE_HIP_COMPILER=/opt/rocm/llvm/bin/clang++ \
+        -DCMAKE_HIP_ARCHITECTURES="${AMDGPU_TARGET}" \
+        -DCMAKE_CXX_FLAGS="-msse4.1 -Wno-deprecated-literal-operator" \
+        -DCMAKE_HIP_FLAGS=-Wno-deprecated-literal-operator \
+        -DWITH_HIP=ON -DWITH_MKL=OFF -DWITH_OPENBLAS=ON -DOPENMP_RUNTIME=COMP && \
+    cmake --build /build && cmake --install /build && \
+    uv build --wheel --python "$(uv python find)" --out-dir /wheels /src/ctranslate2/python
+
+FROM base AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential ffmpeg libopenblas0 && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml uv.lock ./
+# Only faster-whisper uses HIP. Keep PyTorch CPU-only for diarization.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    UV_NO_CACHE=false UV_LINK_MODE=copy uv sync --frozen --extra cpu-torch \
+        --no-dev --no-install-project --no-install-package ctranslate2
+COPY --from=builder /usr/local/lib/libctranslate2.so* /usr/local/lib/
+COPY --from=builder /wheels/ /wheels/
+RUN uv pip install --no-deps /wheels/ctranslate2-*.whl && \
+    .venv/bin/python -c 'import ctranslate2; print(ctranslate2.__version__)'
+COPY src/ src/
+ENV PATH="/app/.venv/bin:${PATH}"
+# CTranslate2 uses the CUDA API name for both HIP and CUDA. Never silently fall back to CPU.
+CMD ["sh", "-c", "python -c 'import sys, ctranslate2 as ct; ct.get_cuda_device_count() or sys.exit(\"No ROCm GPU visible to CTranslate2. Check /dev/kfd and /dev/dri permissions.\")' && exec python src/main.py"]
