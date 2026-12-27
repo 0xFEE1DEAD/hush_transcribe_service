@@ -32,6 +32,15 @@ class TestResemblyzerWithSileroVADDiarizationService(IsolatedAsyncioTestCase):
         audio.read.return_value = b"audio"
         return [segment async for segment in self.service.get_segments_from_file(audio, speakers)]
 
+    def test_preload_caches_both_models(self) -> None:
+        models = diarization.DiarizationModelProvider()
+        models.preload()
+        self.vad.assert_called_once_with(onnx=True)
+        self.encoder.assert_called_once_with("cpu")
+        models.preload()
+        self.vad.assert_called_once()
+        self.encoder.assert_called_once()
+
     async def test_silence_skips_encoder_and_clustering(self) -> None:
         self.vad.assert_not_called()
         self.timestamps.return_value = []

@@ -37,8 +37,11 @@ async def main() -> None:
     async with ThreadTaskExecutor() as transcription, ThreadTaskExecutor() as diarization:
         preparation = FfmpegPreparationService()
         whisper = WhisperModelProvider()
-        await transcription.execute(whisper.preload)
         speaker_models = DiarizationModelProvider()
+        await asyncio.gather(
+            transcription.execute(whisper.preload),
+            diarization.execute(speaker_models.preload),
+        )
 
         def create_pipeline(output: OutputService, reporter: HierarchicalProgressReporter) -> TranscriptionPipeline:
             return TranscriptionPipeline(

@@ -15,9 +15,13 @@ run scripts use command
 ```
 uv run <file>
 ```
-run tests
+Run tests with `ffmpeg` and `ffprobe` on `PATH`:
+```bash
+uv run pytest -rs
 ```
-uv run pytest
+The speech fixture exercises real Silero VAD, Resemblyzer embeddings and clustering without a model download. The full CPU pipeline test also runs Whisper and checks the output CSV. It is skipped unless `models/medium/model.bin` exists. After downloading the model below, run both tests with:
+```bash
+uv run pytest -v tests/speech_recognition/pipeline/test_real_speech.py
 ```
 run static analysis
 ```

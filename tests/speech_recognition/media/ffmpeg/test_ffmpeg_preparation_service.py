@@ -44,6 +44,15 @@ class TestFfmpegPreparationService(IsolatedAsyncioTestCase):
         assert not await asyncio.to_thread(path.exists)
         assert await asyncio.to_thread(self.source.exists)
 
+    async def test_preserves_consumer_error_and_cleans_up(self) -> None:
+        error = TypeError("decoder failed")
+        with pytest.raises(TypeError) as caught:
+            async with self.service.get_prepared_file(self.source) as audio:
+                raise error
+        assert caught.value is error
+        assert audio.closed
+        assert not await asyncio.to_thread(self.output.call_args.kwargs["filename"].exists)
+
     async def test_cleans_up_failed_conversion(self) -> None:
         self.output.return_value.run.side_effect = OSError("disk full")
         with pytest.raises(MediaUnknownError):

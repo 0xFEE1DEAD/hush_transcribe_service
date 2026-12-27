@@ -30,9 +30,13 @@ if TYPE_CHECKING:
 class DiarizationModelProvider:
     """Share lazy models across requests on the serial diarization executor."""
 
+    def preload(self) -> None:
+        """Load both models before accepting requests."""
+        _ = self.vad, self.encoder
+
     @cached_property
     def encoder(self) -> VoiceEncoder:
-        """Load the encoder only for audio containing speech."""
+        """Load the speaker encoder on first use."""
         return VoiceEncoder("cpu")
 
     @cached_property

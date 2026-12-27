@@ -16,6 +16,8 @@ dependencies = [
     # webrtcvad (via resemblyzer) still imports pkg_resources.
     "setuptools<81",
     "silero-vad>=6.3",
+    # Resemblyzer 0.1.4 ships a legacy checkpoint unsupported by weights_only in PyTorch 2.16.
+    "torch<2.16",
     "typed-ffmpeg>=4.6.2",
 ]
 
@@ -27,6 +29,10 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.uv]
+# faster-whisper 1.2.1 passes metadata_errors to av.open, removed in PyAV 19.
+constraint-dependencies = ["av<19"]
 
 [tool.ruff]
 line-length = 120

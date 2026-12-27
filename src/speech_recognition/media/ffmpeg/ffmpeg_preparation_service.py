@@ -2,7 +2,7 @@
 
 import asyncio
 import tempfile
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 import aiofiles
@@ -29,24 +29,21 @@ class FfmpegPreparationService(MediaPreparationService):
         except Exception as e:
             raise MediaFileCanNotBeReadError from e
 
-        tempfile_path = None
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
-                tempfile_path = Path(tmpfile.name)
+        async with AsyncExitStack() as stack:
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
+                    tempfile_path = Path(tmpfile.name)
+                    stack.push_async_callback(asyncio.to_thread, tempfile_path.unlink, missing_ok=True)
 
-            await asyncio.to_thread(self.__run_ffmpeg_pipeline, filename, tempfile_path)
+                await asyncio.to_thread(self.__run_ffmpeg_pipeline, filename, tempfile_path)
+                opened_file = await stack.enter_async_context(aiofiles.open(tempfile_path, "rb"))
+            except ffmpeg.exceptions.FFMpegError as e:
+                msg = "Ffmpeg runtime error"
+                raise MediaFfmpegError(msg) from e
+            except Exception as e:
+                raise MediaUnknownError from e
 
-            async with aiofiles.open(tempfile_path, "rb") as opened_file:
-                yield opened_file
-
-        except ffmpeg.exceptions.FFMpegError as e:
-            msg = "Ffmpeg runtime error"
-            raise MediaFfmpegError(msg) from e
-        except Exception as e:
-            raise MediaUnknownError from e
-        finally:
-            if tempfile_path is not None:
-                await asyncio.to_thread(tempfile_path.unlink, missing_ok=True)
+            yield opened_file
 
     def __run_ffmpeg_pipeline(self, filename: Path, tempfile_path: Path) -> None:
         (
