@@ -3,36 +3,38 @@ name = "hush-transcribe-service"
 version = "0.1.0"
 description = "Transcription and speaker diarization from audio"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14.11,<3.15"
 dependencies = [
-    "aiocsv>=1.4.0",
+    "aiocsv>=1.4.2",
     "aiofiles>=25.1.0",
-    "aiogram>=3.23.0",
-    "faster-whisper>=1.1.1",
-    "intervaltree>=3.1.0",
-    "librosa>=0.11.0",
-    "pydantic-settings>=2.12.0",
+    "aiogram>=3.34.0",
+    "faster-whisper>=1.2.1",
+    "intervaltree>=3.2.1",
+    "librosa>=1.1.0",
+    "pydantic-settings>=2.16.4",
     "resemblyzer>=0.1.4",
-    "silero-vad>=6.2.0",
-    "typed-ffmpeg>=2.7.3",
+    # webrtcvad (via resemblyzer) still imports pkg_resources.
+    "setuptools<81",
+    "silero-vad>=6.3",
+    "typed-ffmpeg>=4.6.2",
 ]
 
 [dependency-groups]
 dev = [
-    "bandit>=1.9.2",
+    "bandit>=1.9.4",
     "commitizen>=4.21.1",
-    "pyright>=1.1.400",
-    "pytest>=8.3.5",
-    "ruff>=0.11.7",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["ALL"]
-ignore = ["D104", "D100", "D101", "D203", "D213", "D102"]
+ignore = ["D104", "D100", "D101", "D203", "D213", "D102", "CPY001"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101"]

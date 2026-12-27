@@ -1,22 +1,27 @@
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.enums import ContentType
 from aiogram.filters import CommandStart
-from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import FSInputFile, KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
-from shared.logging.interfaces import Logger
 from shared.progress.reporter import HierarchicalProgressReporter
 from speech_recognition.output.full_output_pipeline import FullOutputPipeline
-from speech_recognition.output.interfaces import OutputService
-from speech_recognition.pipeline.pipeline import TranscriptionPipeline
 from speech_recognition.pipeline.stages import DEFAULT_PIPELINE_STAGES
 
 from .progress_observer import TelegramProgressObserver
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from aiogram.fsm.context import FSMContext
+
+    from shared.logging.interfaces import Logger
+    from speech_recognition.output.interfaces import OutputService
+    from speech_recognition.pipeline.pipeline import TranscriptionPipeline
 
 
 # TODO(0xfee1dead): refactoring https://github.com/0xFEE1DEAD/hush_transcribe_service/issues/1  # noqa: FIX002

@@ -1,10 +1,12 @@
 """Contains interfaces for diarization module."""
 
-from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from aiofiles.threadpool.binary import AsyncBufferedReader
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from aiofiles.threadpool.binary import AsyncBufferedReader
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 """Media preparation tests without external processes."""
 
+import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import IsolatedAsyncioTestCase
@@ -21,7 +22,7 @@ class TestFfmpegPreparationService(IsolatedAsyncioTestCase):
         self.output = source.return_value.afftdn.return_value.loudnorm.return_value.output
 
     async def test_missing_input_skips_probe(self) -> None:
-        self.source.unlink()
+        await asyncio.to_thread(self.source.unlink)
         with pytest.raises(MediaFileNotFoundError):
             await self.enterAsyncContext(self.service.get_prepared_file(self.source))
         self.probe.assert_not_called()
@@ -40,11 +41,11 @@ class TestFfmpegPreparationService(IsolatedAsyncioTestCase):
             data = await audio.read()
         assert data == b""
         assert audio.closed
-        assert not path.exists()
-        assert self.source.exists()
+        assert not await asyncio.to_thread(path.exists)
+        assert await asyncio.to_thread(self.source.exists)
 
     async def test_cleans_up_failed_conversion(self) -> None:
         self.output.return_value.run.side_effect = OSError("disk full")
         with pytest.raises(MediaUnknownError):
             await self.enterAsyncContext(self.service.get_prepared_file(self.source))
-        assert not self.output.call_args.kwargs["filename"].exists()
+        assert not await asyncio.to_thread(self.output.call_args.kwargs["filename"].exists)

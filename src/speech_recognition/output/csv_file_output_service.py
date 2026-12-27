@@ -1,14 +1,16 @@
 """Csv output implementation."""
 
 from datetime import timedelta
-from pathlib import Path
-from types import TracebackType
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 import aiofiles
 from aiocsv import AsyncWriter
 
 from .interfaces import OutputService
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from types import TracebackType
 
 
 class CsvFileOutputService(OutputService):

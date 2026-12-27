@@ -2,15 +2,19 @@
 
 from asyncio import CancelledError
 from collections import deque
-from collections.abc import Sequence
 from contextlib import suppress
 from math import fsum
 from threading import Lock
-
-from shared.logging.interfaces import Logger
+from typing import TYPE_CHECKING
 
 from .interfaces import ProgressObserver, ProgressReporter
-from .models import Stage
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from shared.logging.interfaces import Logger
+
+    from .models import Stage
 
 _TOTAL_WEIGHT = 100
 
@@ -55,7 +59,7 @@ class _Notifications:
 
 
 class _Node:
-    def __init__(self, notifications: _Notifications, parent: "_Node | None") -> None:
+    def __init__(self, notifications: _Notifications, parent: _Node | None) -> None:
         self.parent = parent
         self.notifications = notifications
         self.observers: list[ProgressObserver] = []
@@ -93,7 +97,7 @@ class HierarchicalProgressReporter(ProgressReporter):
         stages: Sequence[Stage],
         logger: Logger,
         *,
-        _parent: "HierarchicalProgressReporter | None" = None,
+        _parent: HierarchicalProgressReporter | None = None,
     ) -> None:
         """Build a tree with unique stage IDs and sibling weights totalling 100."""
         if (stages or _parent is None) and fsum(s.weight for s in stages) != _TOTAL_WEIGHT:
@@ -111,7 +115,7 @@ class HierarchicalProgressReporter(ProgressReporter):
                     raise ValueError(msg)
                 self._descendants[key] = reporter
 
-    def child(self, key: str) -> "HierarchicalProgressReporter":
+    def child(self, key: str) -> HierarchicalProgressReporter:
         """Return the existing reporter for a descendant, or raise KeyError."""
         return self._descendants[key]
 

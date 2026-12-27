@@ -2,17 +2,16 @@
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 
 from infrastructure.execution.thread_task_executor import ThreadTaskExecutor
 from settings.settings import Settings
-from shared.progress.reporter import HierarchicalProgressReporter
 from speech_recognition.diarization.resemblyzer_with_silero_vad_diarization_service import (
     DiarizationModelProvider,
     ResemblyzerWithSileroVADDiarizationService,
 )
 from speech_recognition.interval_storage.intervaltree_storage_service import IntervalTreeStorageService
 from speech_recognition.media.ffmpeg.ffmpeg_preparation_service import FfmpegPreparationService
-from speech_recognition.output.interfaces import OutputService
 from speech_recognition.pipeline.pipeline import TranscriptionPipeline
 from speech_recognition.pipeline.stages import PipelineStage
 from speech_recognition.transcription.faster_whisper_service import (
@@ -20,6 +19,10 @@ from speech_recognition.transcription.faster_whisper_service import (
     WhisperModelProvider,
 )
 from telegram_integration.telegram_integration import TelegramBotApp
+
+if TYPE_CHECKING:
+    from shared.progress.reporter import HierarchicalProgressReporter
+    from speech_recognition.output.interfaces import OutputService
 
 
 async def main() -> None:

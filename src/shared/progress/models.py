@@ -1,15 +1,18 @@
 """Declarative progress tree."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 @dataclass(frozen=True, slots=True)
 class Stage:
     key: str
     weight: float
-    stages: Sequence["Stage"] = ()
+    stages: Sequence[Stage] = ()
 
     def __post_init__(self) -> None:
         """Freeze child definitions even when configured with a list."""

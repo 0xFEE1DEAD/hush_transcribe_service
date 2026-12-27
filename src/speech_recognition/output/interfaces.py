@@ -1,7 +1,9 @@
 """Interfaces for output module."""
 
-from types import TracebackType
-from typing import Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self
+
+if TYPE_CHECKING:
+    from types import TracebackType
 
 
 class OutputService(Protocol):

@@ -33,7 +33,7 @@ class TestTranscriptionPipeline(IsolatedAsyncioTestCase):
             self.transcription,
             IntervalTreeStorageService(),
             self.output,
-            self.progress,
+            reporter=self.progress,
         )
 
     async def test_groups_words_by_speaker_and_reports_progress(self) -> None:

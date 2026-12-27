@@ -1,16 +1,20 @@
 """Faster whisper implementation for transcription service."""
 
 import io
-from collections.abc import AsyncIterator
 from functools import cached_property
+from typing import TYPE_CHECKING
 
-from aiofiles.threadpool.binary import AsyncBufferedReader
 from faster_whisper import WhisperModel  # type: ignore  # noqa: PGH003
 
-from infrastructure.execution.interfaces import TaskExecutor
-from shared.progress.interfaces import ProgressReporter
-
 from .interfaces import SpeechWord, TranscriptionService
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from aiofiles.threadpool.binary import AsyncBufferedReader
+
+    from infrastructure.execution.interfaces import TaskExecutor
+    from shared.progress.interfaces import ProgressReporter
 
 
 class WhisperModelProvider:

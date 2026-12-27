@@ -14,7 +14,7 @@ class IntervalTreeStorageService(IntervalStorageService):
         super().__init__()
         self._tree = IntervalTree()
 
-    def store(self, timestamp_from: float, timestamp_to: float, data: str) -> "IntervalStorageService":
+    def store(self, timestamp_from: float, timestamp_to: float, data: str) -> IntervalStorageService:
         """Store data by interval."""
         if timestamp_from == timestamp_to:
             timestamp_to += 0.001

@@ -20,7 +20,7 @@ class FfmpegPreparationService(MediaPreparationService):
     @asynccontextmanager
     async def get_prepared_file(self, filename: Path):  # noqa: ANN201
         """Return path to prepared audio file."""
-        if not filename.exists():
+        if not await asyncio.to_thread(filename.exists):
             msg = f"File: ({filename}) not found"
             raise MediaFileNotFoundError(msg)
 
@@ -45,8 +45,8 @@ class FfmpegPreparationService(MediaPreparationService):
         except Exception as e:
             raise MediaUnknownError from e
         finally:
-            if tempfile_path is not None and tempfile_path.exists():
-                tempfile_path.unlink()
+            if tempfile_path is not None:
+                await asyncio.to_thread(tempfile_path.unlink, missing_ok=True)
 
     def __run_ffmpeg_pipeline(self, filename: Path, tempfile_path: Path) -> None:
         (

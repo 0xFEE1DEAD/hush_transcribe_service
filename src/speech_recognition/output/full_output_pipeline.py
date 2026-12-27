@@ -1,13 +1,15 @@
 """Csv output implementation."""
 
-from pathlib import Path
-from types import TracebackType
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from .csv_file_output_service import CsvFileOutputService
 from .interfaces import OutputService
 from .txt_file_output_service import TxtFileOutputService
 from .txt_file_simple_output_service import TxtFileSimpleOutputService
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from types import TracebackType
 
 
 class FullOutputPipeline(OutputService):

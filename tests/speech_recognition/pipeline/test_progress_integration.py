@@ -1,9 +1,9 @@
 """Exercise real pipeline reporters and worker threads without model downloads."""
 
 import asyncio
-from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -17,6 +17,9 @@ from speech_recognition.interval_storage.intervaltree_storage_service import Int
 from speech_recognition.pipeline.pipeline import TranscriptionPipeline
 from speech_recognition.pipeline.stages import DEFAULT_PIPELINE_STAGES, PipelineStage
 from speech_recognition.transcription.faster_whisper_service import FasterWhisperTranscriptionService
+
+if TYPE_CHECKING:
+    from io import BytesIO
 
 
 class TestPipelineProgress(IsolatedAsyncioTestCase):

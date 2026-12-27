@@ -1,6 +1,6 @@
 # Hush - Transcription and speaker diarization from audio
 
-This project requires uv package manager. For install it please visit this page https://docs.astral.sh/uv/getting-started/installation/
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/) to install the Python version pinned in `.python-version` (3.14.11). Python 3.15 is blocked by the lack of compatible `onnxruntime` wheels.
 
 Needs to update submodules
 ```

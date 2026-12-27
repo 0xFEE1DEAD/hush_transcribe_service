@@ -1,14 +1,13 @@
 """Implementation of diarization service using Resemblyzer and SileroVAD."""
 
 import io
-from collections.abc import AsyncIterator
 from functools import cached_property
 from operator import itemgetter
+from typing import TYPE_CHECKING
 
 import librosa
 import numpy as np
 import torch
-from aiofiles.threadpool.binary import AsyncBufferedReader
 from resemblyzer import VoiceEncoder  # pyright: ignore[reportMissingTypeStubs]
 from silero_vad import (  # pyright: ignore[reportMissingTypeStubs]
     get_speech_timestamps,  # pyright: ignore[reportUnknownVariableType]
@@ -16,11 +15,16 @@ from silero_vad import (  # pyright: ignore[reportMissingTypeStubs]
 )
 from sklearn.cluster import AgglomerativeClustering  # pyright: ignore[reportMissingTypeStubs]
 
-from infrastructure.execution.interfaces import TaskExecutor
-from shared.progress.interfaces import ProgressReporter
-
 from .interfaces import DiarizationService, SpeakerSegment
 from .stages import DiarizationStage
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from aiofiles.threadpool.binary import AsyncBufferedReader
+
+    from infrastructure.execution.interfaces import TaskExecutor
+    from shared.progress.interfaces import ProgressReporter
 
 
 class DiarizationModelProvider:

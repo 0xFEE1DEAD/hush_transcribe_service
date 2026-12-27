@@ -1,15 +1,20 @@
 """Entrypoint."""
 
-from pathlib import Path
 
-from shared.progress.interfaces import ProgressReporter
-from speech_recognition.diarization.interfaces import DiarizationService
-from speech_recognition.interval_storage.interfaces import IntervalStorageService
-from speech_recognition.media.interfaces import MediaPreparationService
-from speech_recognition.output.interfaces import OutputService
-from speech_recognition.transcription.interfaces import TranscriptionService
+
+from typing import TYPE_CHECKING
 
 from .stages import PipelineStage
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from shared.progress.interfaces import ProgressReporter
+    from speech_recognition.diarization.interfaces import DiarizationService
+    from speech_recognition.interval_storage.interfaces import IntervalStorageService
+    from speech_recognition.media.interfaces import MediaPreparationService
+    from speech_recognition.output.interfaces import OutputService
+    from speech_recognition.transcription.interfaces import TranscriptionService
 
 
 class TranscriptionPipeline:
@@ -22,6 +27,7 @@ class TranscriptionPipeline:
         transcription: TranscriptionService,
         interval_storage: IntervalStorageService,
         output: OutputService,
+        *,
         reporter: ProgressReporter,
     ) -> None:
         """Dependency injection."""

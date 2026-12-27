@@ -1,12 +1,14 @@
 """Async TXT output implementation."""
 
-from pathlib import Path
-from types import TracebackType
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 import aiofiles
 
 from .interfaces import OutputService
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from types import TracebackType
 
 
 class TxtFileSimpleOutputService(OutputService):

@@ -1,13 +1,15 @@
 """Single-worker executor for stateful models."""
 
 import asyncio
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from types import TracebackType
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from .interfaces import P, R, TaskExecutor
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from types import TracebackType
 
 
 class ThreadTaskExecutor(TaskExecutor):

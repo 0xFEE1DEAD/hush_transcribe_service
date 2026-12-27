@@ -1,19 +1,24 @@
 """Coalesce worker updates and edit one Telegram message per request."""
 
 import asyncio
-from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
 from threading import Lock
+from typing import TYPE_CHECKING
 
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import Message
 
-from shared.logging.interfaces import Logger
-from shared.progress.reporter import HierarchicalProgressReporter
 from speech_recognition.pipeline.stages import DEFAULT_PIPELINE_STAGES
 
 from .progress_formatter import Outcome, TelegramProgressFormatter
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from aiogram.types import Message
+
+    from shared.logging.interfaces import Logger
+    from shared.progress.reporter import HierarchicalProgressReporter
 
 
 class TelegramProgressObserver:
@@ -58,7 +63,7 @@ class TelegramProgressObserver:
                 pass
 
     @asynccontextmanager
-    async def observe(self, reporter: HierarchicalProgressReporter) -> AsyncIterator[None]:
+    async def observe(self, reporter: HierarchicalProgressReporter) -> AsyncGenerator[None]:
         """Collect local fractions before each root callback and flush on exit."""
         loop = asyncio.get_running_loop()
         values: dict[str, float] = {}

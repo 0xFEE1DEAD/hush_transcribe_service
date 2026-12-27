@@ -1,10 +1,12 @@
 """Contains interfaces for media module."""
 
-from contextlib import AbstractAsyncContextManager
-from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from aiofiles.threadpool.binary import AsyncBufferedReader
+if TYPE_CHECKING:
+    from contextlib import AbstractAsyncContextManager
+    from pathlib import Path
+
+    from aiofiles.threadpool.binary import AsyncBufferedReader
 
 
 class MediaPreparationService(Protocol):

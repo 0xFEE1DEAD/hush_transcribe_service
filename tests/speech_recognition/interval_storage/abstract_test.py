@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
 import pytest
 
-from speech_recognition.interval_storage.interfaces import IntervalStorageService
+if TYPE_CHECKING:
+    from speech_recognition.interval_storage.interfaces import IntervalStorageService
 
 
 class AbstractTest(ABC):
