@@ -35,16 +35,16 @@ jobs:
           sudo apt-get install -y python3-dev ffmpeg
 
       - name: Install the project
-        run: uv sync --locked --all-extras --dev
+        run: uv sync --locked --extra cpu-torch --dev
 
       - name: Run tests
-        run: uv run pytest tests
+        run: uv run --no-sync pytest tests
 
       - name: Run Ruff
-        run: uv run ruff check --output-format=github
+        run: uv run --no-sync ruff check --output-format=github
 
       - name: Run pyright
-        run: uv run pyright src
+        run: uv run --no-sync pyright src
 
       - name: Run bandit
-        run: uv run bandit -r src/
+        run: uv run --no-sync bandit -r src/
