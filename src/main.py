@@ -1,11 +1,11 @@
-"""Assemble services and run the Telegram bot."""
+"""Assemble services and run the web app."""
 
 import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from gradio_integration.app import create_app
 from infrastructure.execution.thread_task_executor import ThreadTaskExecutor
-from settings.settings import Settings
 from speech_recognition.diarization.resemblyzer_with_silero_vad_diarization_service import (
     DiarizationModelProvider,
     ResemblyzerWithSileroVADDiarizationService,
@@ -18,7 +18,6 @@ from speech_recognition.transcription.faster_whisper_service import (
     FasterWhisperTranscriptionService,
     WhisperModelProvider,
 )
-from telegram_integration.telegram_integration import TelegramBotApp
 
 if TYPE_CHECKING:
     from shared.progress.reporter import HierarchicalProgressReporter
@@ -29,10 +28,6 @@ async def main() -> None:
     """Share workers and models, not request state."""
     logger = logging.Logger("hush_transcribe_service")  # noqa: LOG001 - keep the logger outside the global registry
     logger.addHandler(logging.StreamHandler())
-    settings = Settings()
-    if settings.telegram_api_key is None:
-        msg = "TELEGRAM API KEY NEEDED"
-        raise RuntimeError(msg)
 
     async with ThreadTaskExecutor() as transcription, ThreadTaskExecutor() as diarization:
         preparation = FfmpegPreparationService()
@@ -57,9 +52,16 @@ async def main() -> None:
                 reporter=reporter,
             )
 
-        app = TelegramBotApp(settings.telegram_api_key, create_pipeline, logger)
-        await app.run()
+        app = create_app(create_pipeline, logger)
+        app.launch(prevent_thread_lock=True)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.to_thread(app.close)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("Сервис остановлен.")  # noqa: T201 - CLI shutdown confirmation

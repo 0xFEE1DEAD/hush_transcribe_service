@@ -11,10 +11,12 @@ For create virtual environment and install dependencies use command
 ```
 uv sync
 ```
-run scripts use command
+After downloading the model (see below), start the Gradio interface:
+```bash
+uv run src/main.py
 ```
-uv run <file>
-```
+Open the printed local URL (default http://127.0.0.1:7860), upload a media file and choose automatic speaker detection or 2–5 speakers. Download the result as CSV, speaker-labelled TXT or plain TXT. No API key is required.
+
 Run tests with `ffmpeg` and `ffprobe` on `PATH`:
 ```bash
 uv run pytest -rs
